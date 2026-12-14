@@ -1,126 +1,190 @@
 using System.Windows;
-using Microsoft.AspNetCore.SignalR.Client;
 using SignalRApp.Contracts;
-using System;
-using System.Threading.Tasks;
+using WPFClient.Configuration;
+using WPFClient.Services;
 
-namespace WPFClient
+namespace WPFClient;
+
+public partial class MainWindow : Window
 {
-    public partial class MainWindow : Window
+    private readonly ISignalRClientSession _session;
+    private readonly CancellationTokenSource _shutdownCts = new();
+
+    public MainWindow()
+        : this(new SignalRClientSession(ClientOptions.FromEnvironment()))
     {
-        HubConnection connection;
-        HubConnection counterConnection;
+    }
 
-        public MainWindow()
+    public MainWindow(ISignalRClientSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _session = session;
+        InitializeComponent();
+        SubscribeSessionEvents();
+    }
+
+    protected override async void OnClosed(EventArgs e)
+    {
+        UnsubscribeSessionEvents();
+        _shutdownCts.Cancel();
+        base.OnClosed(e);
+
+        try
         {
-            InitializeComponent();
+            await _session.DisposeAsync();
+        }
+        catch (Exception)
+        {
+            // Suppress transport teardown errors while window is closing.
+        }
+        finally
+        {
+            _shutdownCts.Dispose();
+        }
+    }
 
-            connection = new HubConnectionBuilder()
-                .WithUrl($"https://localhost:7239{HubRoutes.Chat}")
-                .WithAutomaticReconnect()
-                .Build();
+    private void SubscribeSessionEvents()
+    {
+        _session.HistoryReceived += OnHistoryReceived;
+        _session.MessageReceived += OnMessageReceived;
+        _session.CounterUpdated += OnCounterUpdated;
+        _session.ConnectionStatusChanged += OnConnectionStatusChanged;
+    }
 
-            counterConnection = new HubConnectionBuilder()
-                .WithUrl($"https://localhost:7239{HubRoutes.Counter}")
-                .WithAutomaticReconnect()
-                .Build();
+    private void UnsubscribeSessionEvents()
+    {
+        _session.HistoryReceived -= OnHistoryReceived;
+        _session.MessageReceived -= OnMessageReceived;
+        _session.CounterUpdated -= OnCounterUpdated;
+        _session.ConnectionStatusChanged -= OnConnectionStatusChanged;
+    }
 
-            connection.Reconnecting += (sender) =>
+    private void OnHistoryReceived(IReadOnlyList<ChatMessage> history) =>
+        RunOnUiThread(() =>
+        {
+            messages.Items.Clear();
+            foreach (ChatMessage item in history)
             {
-                this.Dispatcher.Invoke(() =>
-                {
-                    var newMessage = "Attempting to reconnect ...";
-                    messages.Items.Add(newMessage);
-                });
+                messages.Items.Add(FormatMessage(item));
+            }
+        });
 
-                return Task.CompletedTask;
-            };
+    private void OnMessageReceived(ChatMessage message) =>
+        RunOnUiThread(() => messages.Items.Add(FormatMessage(message)));
 
-            connection.Reconnected += (sender) =>
+    private void OnCounterUpdated(CounterSnapshot snapshot) =>
+        RunOnUiThread(() =>
+        {
+            counterStatus.Text = snapshot.Delta == 0
+                ? $"Counter: {snapshot.Total}"
+                : $"Counter: {snapshot.Total} ({snapshot.Delta:+#;-#;0} by {snapshot.UpdatedBy})";
+        });
+
+    private void OnConnectionStatusChanged(string status) =>
+        RunOnUiThread(() =>
+        {
+            messages.Items.Add(status);
+            SyncButtonStates();
+        });
+
+    private void RunOnUiThread(Action update)
+    {
+        // Async dispatch prevents blocking SignalR transport threads on window shutdown.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!_shutdownCts.IsCancellationRequested)
             {
-                this.Dispatcher.Invoke(() =>
-                {
-                    var newMessage = "Reconnected to the server";
-                    messages.Items.Clear();
-                    messages.Items.Add(newMessage);
-                });
+                update();
+            }
+        });
+    }
 
-                return Task.CompletedTask;
-            };
+    private void SyncButtonStates()
+    {
+        openConnection.IsEnabled = !_session.IsChatConnected;
+        sendMessage.IsEnabled = _session.IsChatConnected;
+        openCounter.IsEnabled = !_session.IsCounterConnected;
+        incrementCounter.IsEnabled = _session.IsCounterConnected;
+    }
 
-            connection.Closed += (sender) =>
-            {
-                this.Dispatcher.Invoke(() =>
-                {
-                    var newMessage = "Connection closed";
-                    messages.Items.Add(newMessage);
-                    openConnection.IsEnabled = true;
-                    sendMessage.IsEnabled = false;
-                });
+    private static string FormatMessage(ChatMessage message) =>
+        $"[{message.SentAtUtc.ToLocalTime():HH:mm:ss}] {message.User}: {message.Text}";
 
-                return Task.CompletedTask;
-            };
+    private async void openConnection_Click(object sender, RoutedEventArgs e)
+    {
+        openConnection.IsEnabled = false;
+        try
+        {
+            await _session.ConnectChatAsync(_shutdownCts.Token);
+            messages.Items.Add("Chat connection started.");
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            messages.Items.Add(ex.Message);
+        }
+        finally
+        {
+            SyncButtonStates();
+        }
+    }
+
+    private async void sendMessage_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(messageInput.Text))
+        {
+            return;
         }
 
-        private async void openConnection_Click(object sender, RoutedEventArgs e)
+        try
         {
-            connection.On<ChatMessage>(nameof(IChatClient.ReceiveMessage), (payload) =>
-            {
-                this.Dispatcher.Invoke(() =>
-                {
-                    var newMessage = $"{payload.User}: {payload.Text}";
-                    messages.Items.Add(newMessage);
-                });
-            });
-
-            try
-            {
-                await connection.StartAsync();
-                messages.Items.Add("Connection Started");
-                openConnection.IsEnabled = false;
-                sendMessage.IsEnabled = true;
-            }
-            catch (Exception ex)
-            {
-                messages.Items.Add(ex.Message);
-            }
+            await _session.SendMessageAsync(messageInput.Text, _shutdownCts.Token);
+            messageInput.Clear();
         }
-
-        private async void sendMessage_Click(object sender, RoutedEventArgs e)
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
         {
-            try
-            {
-                await connection.InvokeAsync(nameof(IChatHub.SendMessage), "WPF Client", messageInptut.Text);
-            }
-            catch (Exception ex)
-            {
-                messages.Items.Add(ex.Message);
-            }
         }
-
-        private async void openCounter_Click(object sender, RoutedEventArgs e)
+        catch (Exception ex)
         {
-            try
-            {
-                await counterConnection.StartAsync();
-                openCounter.IsEnabled = false;
-            }
-            catch (Exception ex)
-            {
-                messages.Items.Add(ex.Message);
-            }
+            messages.Items.Add(ex.Message);
         }
+    }
 
-        private async void incrementCounter_Click(object sender, RoutedEventArgs e)
+    private async void openCounter_Click(object sender, RoutedEventArgs e)
+    {
+        openCounter.IsEnabled = false;
+        try
         {
-            try
-            {
-                await counterConnection.InvokeAsync(nameof(ICounterHub.AddToTotal), "WPF Client", 3);
-            }
-            catch (Exception ex)
-            {
-                messages.Items.Add(ex.Message);
-            }
+            await _session.ConnectCounterAsync(_shutdownCts.Token);
+            messages.Items.Add("Counter connection started.");
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            messages.Items.Add(ex.Message);
+        }
+        finally
+        {
+            SyncButtonStates();
+        }
+    }
+
+    private async void incrementCounter_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _session.IncrementCounterAsync(3, _shutdownCts.Token);
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            messages.Items.Add(ex.Message);
         }
     }
 }
