@@ -8,9 +8,16 @@
 <h1>Counter</h1>
 
 <p role="status">Current count: @currentCount</p>
+@if (!string.IsNullOrEmpty(lastUpdatedBy))
+{
+    <p class="text-muted">Last update: @lastDelta by @lastUpdatedBy</p>
+}
+<button class="btn btn-primary" @onclick="IncrementAsync" disabled="@(!IsConnected)">Increment (+1)</button>
 
 @code {
     private long currentCount;
+    private string? lastUpdatedBy;
+    private int lastDelta;
     private HubConnection? hubConnection;
 
     protected override async Task OnInitializedAsync()
@@ -22,12 +29,30 @@
 
         hubConnection.On<CounterSnapshot>(nameof(ICounterClient.CounterUpdated), snapshot =>
         {
-            currentCount += snapshot.Delta;
+            currentCount = snapshot.Total;
+            if (snapshot.Delta != 0)
+            {
+                lastUpdatedBy = snapshot.UpdatedBy;
+                lastDelta = snapshot.Delta;
+            }
+
             InvokeAsync(StateHasChanged);
         });
 
         await hubConnection.StartAsync();
     }
+
+    private async Task IncrementAsync()
+    {
+        if (hubConnection is null || !IsConnected)
+        {
+            return;
+        }
+
+        await hubConnection.SendAsync(nameof(ICounterHub.AddToTotal), "Blazor Web", 1);
+    }
+
+    private bool IsConnected => hubConnection?.State == HubConnectionState.Connected;
 
     public async ValueTask DisposeAsync()
     {

@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.ResponseCompression;
 using BlazorServer.Hubs;
+using BlazorServer.Options;
+using BlazorServer.Services;
 using SignalRApp.Contracts;
 
 namespace BlazorServer
@@ -12,6 +14,11 @@ namespace BlazorServer
 
             builder.Services.AddRazorPages();
             builder.Services.AddServerSideBlazor();
+
+            builder.Services.Configure<RealtimeOptions>(
+                builder.Configuration.GetSection(RealtimeOptions.SectionName));
+            builder.Services.AddSingleton<ICounterStateStore, InMemoryCounterStateStore>();
+            builder.Services.AddSingleton<IMessageHistoryStore, BoundedMessageHistoryStore>();
 
             builder.Services.AddResponseCompression(opts =>
             {

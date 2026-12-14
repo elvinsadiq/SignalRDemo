@@ -10,10 +10,10 @@
 </div>
 <div class="form-group">
     <label>
-        Message : <input @bind="messageInput" />
+        Message : <input @bind="messageInput" @bind:event="oninput" />
     </label>
 </div>
-<button @onclick="Send" disabled="@(IsConnected == false)">Send</button>
+<button @onclick="Send" disabled="@(!IsConnected || string.IsNullOrWhiteSpace(messageInput))">Send</button>
 
 <hr />
 
@@ -37,6 +37,13 @@
             .WithAutomaticReconnect()
             .Build();
 
+        hubConnection.On<IReadOnlyList<ChatMessage>>(nameof(IChatClient.ReceiveHistory), history =>
+        {
+            messages.Clear();
+            messages.AddRange(history);
+            InvokeAsync(StateHasChanged);
+        });
+
         hubConnection.On<ChatMessage>(nameof(IChatClient.ReceiveMessage), message =>
         {
             messages.Add(message);
@@ -48,11 +55,14 @@
 
     private async Task Send()
     {
-        if (hubConnection is not null)
+        if (hubConnection is null || string.IsNullOrWhiteSpace(messageInput))
         {
-            await hubConnection.SendAsync(nameof(IChatHub.SendMessage), userInput ?? "Anonymous", messageInput ?? string.Empty);
-            messageInput = string.Empty;
+            return;
         }
+
+        string sender = string.IsNullOrWhiteSpace(userInput) ? "Anonymous" : userInput.Trim();
+        await hubConnection.SendAsync(nameof(IChatHub.SendMessage), sender, messageInput.Trim());
+        messageInput = string.Empty;
     }
 
     public bool IsConnected => hubConnection?.State == HubConnectionState.Connected;
