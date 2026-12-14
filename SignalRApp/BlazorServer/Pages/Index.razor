@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @using Microsoft.AspNetCore.SignalR.Client
 @inject NavigationManager NavManager
 @implements IAsyncDisposable
@@ -18,30 +18,28 @@
 <hr />
 
 <ul>
-    @foreach(string message in messages)
+    @foreach (ChatMessage msg in messages)
     {
-        <li>@message</li>
+        <li>[@msg.SentAtUtc.ToLocalTime().ToString("HH:mm:ss")] @msg.User: @msg.Text</li>
     }
 </ul>
 
 @code {
     private HubConnection? hubConnection;
-    private List<string> messages = new();
+    private readonly List<ChatMessage> messages = new();
     private string? userInput;
     private string? messageInput;
 
     protected override async Task OnInitializedAsync()
     {
         hubConnection = new HubConnectionBuilder()
-            .WithUrl(NavManager.ToAbsoluteUri("/chathub"))
+            .WithUrl(NavManager.ToAbsoluteUri(HubRoutes.Chat))
             .WithAutomaticReconnect()
             .Build();
 
-        //Listening to server from client side
-        hubConnection.On<string, string>("ReceiveMessage", (user, message) =>
+        hubConnection.On<ChatMessage>(nameof(IChatClient.ReceiveMessage), message =>
         {
-            var formattedMessage = $"{user}: {message}";
-            messages.Add(formattedMessage);
+            messages.Add(message);
             InvokeAsync(StateHasChanged);
         });
 
@@ -52,8 +50,8 @@
     {
         if (hubConnection is not null)
         {
-            //It will be triggered in other words broadcast this
-            await hubConnection.SendAsync("SendMessage", userInput, messageInput);
+            await hubConnection.SendAsync(nameof(IChatHub.SendMessage), userInput ?? "Anonymous", messageInput ?? string.Empty);
+            messageInput = string.Empty;
         }
     }
 
@@ -61,7 +59,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        if(hubConnection != null)
+        if (hubConnection is not null)
         {
             await hubConnection.DisposeAsync();
         }

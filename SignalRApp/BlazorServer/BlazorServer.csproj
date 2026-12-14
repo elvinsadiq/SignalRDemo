@@ -10,4 +10,8 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SignalRApp.Contracts\SignalRApp.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>

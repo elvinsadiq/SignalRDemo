@@ -1,4 +1,4 @@
-﻿@page "/counter"
+@page "/counter"
 @using Microsoft.AspNetCore.SignalR.Client
 @inject NavigationManager NavManager
 @implements IAsyncDisposable
@@ -10,19 +10,19 @@
 <p role="status">Current count: @currentCount</p>
 
 @code {
-    private int currentCount = 0;
+    private long currentCount;
     private HubConnection? hubConnection;
 
     protected override async Task OnInitializedAsync()
     {
         hubConnection = new HubConnectionBuilder()
-            .WithUrl(NavManager.ToAbsoluteUri("/counterhub"))
+            .WithUrl(NavManager.ToAbsoluteUri(HubRoutes.Counter))
             .WithAutomaticReconnect()
             .Build();
 
-        hubConnection.On<string, int>("CounterIncrement", (user, value) =>
+        hubConnection.On<CounterSnapshot>(nameof(ICounterClient.CounterUpdated), snapshot =>
         {
-            currentCount += value;
+            currentCount += snapshot.Delta;
             InvokeAsync(StateHasChanged);
         });
 
@@ -31,7 +31,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (hubConnection != null)
+        if (hubConnection is not null)
         {
             await hubConnection.DisposeAsync();
         }

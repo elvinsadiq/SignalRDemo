@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.ResponseCompression;
 using BlazorServer.Hubs;
+using SignalRApp.Contracts;
 
 namespace BlazorServer
 {
@@ -33,8 +34,8 @@ namespace BlazorServer
             app.UseRouting();
 
             app.MapBlazorHub();
-            app.MapHub<ChatHub>("/chathub");
-            app.MapHub<CounterHub>("/counterhub");
+            app.MapHub<ChatHub>(HubRoutes.Chat);
+            app.MapHub<CounterHub>(HubRoutes.Counter);
             app.MapFallbackToPage("/_Host");
 
             app.Run();

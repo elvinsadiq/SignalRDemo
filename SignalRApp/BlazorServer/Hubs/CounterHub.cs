@@ -1,12 +1,13 @@
-﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR;
+using SignalRApp.Contracts;
 
-namespace BlazorServer.Hubs
+namespace BlazorServer.Hubs;
+
+public sealed class CounterHub : Hub<ICounterClient>, ICounterHub
 {
-    public class CounterHub : Hub
+    public Task AddToTotal(string user, int delta)
     {
-        public Task AddToTotal(string user, int value)
-        {
-            return Clients.All.SendAsync("CounterIncrement", user, value);
-        }
+        var snapshot = new CounterSnapshot(delta, user, delta);
+        return Clients.All.CounterUpdated(snapshot);
     }
 }

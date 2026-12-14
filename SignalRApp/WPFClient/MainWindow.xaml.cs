@@ -1,5 +1,6 @@
-﻿using System.Windows;
+using System.Windows;
 using Microsoft.AspNetCore.SignalR.Client;
+using SignalRApp.Contracts;
 using System;
 using System.Threading.Tasks;
 
@@ -15,12 +16,12 @@ namespace WPFClient
             InitializeComponent();
 
             connection = new HubConnectionBuilder()
-                .WithUrl("https://localhost:7239/chathub")
+                .WithUrl($"https://localhost:7239{HubRoutes.Chat}")
                 .WithAutomaticReconnect()
                 .Build();
 
             counterConnection = new HubConnectionBuilder()
-                .WithUrl("https://localhost:7239/counterhub")
+                .WithUrl($"https://localhost:7239{HubRoutes.Counter}")
                 .WithAutomaticReconnect()
                 .Build();
 
@@ -63,19 +64,17 @@ namespace WPFClient
 
         private async void openConnection_Click(object sender, RoutedEventArgs e)
         {
-            connection.On<string, string>("ReceiveMessage", (user, message) =>
+            connection.On<ChatMessage>(nameof(IChatClient.ReceiveMessage), (payload) =>
             {
                 this.Dispatcher.Invoke(() =>
                 {
-                    var newMessage = $"{user}: {message}";
+                    var newMessage = $"{payload.User}: {payload.Text}";
                     messages.Items.Add(newMessage);
                 });
             });
 
             try
             {
-                //As long as we successfully connected then open connection button will be deactive
-                //and the Send Message button will be activated
                 await connection.StartAsync();
                 messages.Items.Add("Connection Started");
                 openConnection.IsEnabled = false;
@@ -83,7 +82,6 @@ namespace WPFClient
             }
             catch (Exception ex)
             {
-
                 messages.Items.Add(ex.Message);
             }
         }
@@ -92,11 +90,10 @@ namespace WPFClient
         {
             try
             {
-                await connection.InvokeAsync("SendMessage", "WPF Client", messageInptut.Text);
+                await connection.InvokeAsync(nameof(IChatHub.SendMessage), "WPF Client", messageInptut.Text);
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
-
                 messages.Items.Add(ex.Message);
             }
         }
@@ -110,7 +107,6 @@ namespace WPFClient
             }
             catch (Exception ex)
             {
-
                 messages.Items.Add(ex.Message);
             }
         }
@@ -119,7 +115,7 @@ namespace WPFClient
         {
             try
             {
-                await counterConnection.InvokeAsync("AddToTotal", "WPF Client", 3);
+                await counterConnection.InvokeAsync(nameof(ICounterHub.AddToTotal), "WPF Client", 3);
             }
             catch (Exception ex)
             {

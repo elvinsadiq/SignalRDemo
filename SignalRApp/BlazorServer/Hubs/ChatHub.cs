@@ -1,12 +1,13 @@
-﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR;
+using SignalRApp.Contracts;
 
-namespace BlazorServer.Hubs
+namespace BlazorServer.Hubs;
+
+public sealed class ChatHub : Hub<IChatClient>, IChatHub
 {
-    public class ChatHub : Hub
+    public Task SendMessage(string user, string message)
     {
-        public Task SendMessage(string user, string message)
-        {
-            return Clients.All.SendAsync("ReceiveMessage", user, message);
-        }
+        var payload = new ChatMessage(user, message, DateTimeOffset.UtcNow);
+        return Clients.All.ReceiveMessage(payload);
     }
 }
