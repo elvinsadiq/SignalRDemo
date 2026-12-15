@@ -19,6 +19,7 @@ namespace BlazorServer
                 builder.Configuration.GetSection(RealtimeOptions.SectionName));
             builder.Services.AddSingleton<ICounterStateStore, InMemoryCounterStateStore>();
             builder.Services.AddSingleton<IMessageHistoryStore, BoundedMessageHistoryStore>();
+            builder.Services.AddSingleton<IPresenceTracker, InMemoryPresenceTracker>();
 
             builder.Services.AddResponseCompression(opts =>
             {

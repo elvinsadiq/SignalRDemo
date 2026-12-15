@@ -1,9 +1,18 @@
 @page "/"
+@using Microsoft.AspNetCore.SignalR
 @using Microsoft.AspNetCore.SignalR.Client
 @inject NavigationManager NavManager
 @implements IAsyncDisposable
 
 <div class="form-group">
+    <label>
+        Room : <input @bind="roomInput" />
+    </label>
+    <button @onclick="JoinRoomAsync" disabled="@(!IsConnected || string.IsNullOrWhiteSpace(roomInput))">Join Room</button>
+    <span class="ms-2">Room: <strong>@activeRoom</strong> (@connectedCount online)</span>
+</div>
+
+<div class="form-group mt-2">
     <label>
         User : <input @bind="userInput" />
     </label>
@@ -14,6 +23,11 @@
     </label>
 </div>
 <button @onclick="Send" disabled="@(!IsConnected || string.IsNullOrWhiteSpace(messageInput))">Send</button>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger mt-2">@errorMessage</p>
+}
 
 <hr />
 
@@ -29,6 +43,10 @@
     private readonly List<ChatMessage> messages = new();
     private string? userInput;
     private string? messageInput;
+    private string roomInput = RoomNames.Lobby;
+    private string activeRoom = RoomNames.Lobby;
+    private int connectedCount;
+    private string? errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -50,7 +68,52 @@
             InvokeAsync(StateHasChanged);
         });
 
+        hubConnection.On<RoomPresence>(nameof(IChatClient.PresenceUpdated), presence =>
+        {
+            activeRoom = presence.Room;
+            connectedCount = presence.ConnectedCount;
+            InvokeAsync(StateHasChanged);
+        });
+
+        hubConnection.Reconnected += OnReconnectedAsync;
+
         await hubConnection.StartAsync();
+    }
+
+    private async Task OnReconnectedAsync(string? _)
+    {
+        if (hubConnection is null || string.Equals(activeRoom, RoomNames.Lobby, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            await hubConnection.InvokeAsync(nameof(IChatHub.JoinRoom), activeRoom);
+        }
+        catch (HubException ex)
+        {
+            errorMessage = ex.Message;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task JoinRoomAsync()
+    {
+        if (hubConnection is null || !IsConnected || string.IsNullOrWhiteSpace(roomInput))
+        {
+            return;
+        }
+
+        errorMessage = null;
+        try
+        {
+            await hubConnection.InvokeAsync(nameof(IChatHub.JoinRoom), roomInput.Trim());
+        }
+        catch (HubException ex)
+        {
+            errorMessage = ex.Message;
+        }
     }
 
     private async Task Send()
@@ -60,9 +123,17 @@
             return;
         }
 
+        errorMessage = null;
         string sender = string.IsNullOrWhiteSpace(userInput) ? "Anonymous" : userInput.Trim();
-        await hubConnection.SendAsync(nameof(IChatHub.SendMessage), sender, messageInput.Trim());
-        messageInput = string.Empty;
+        try
+        {
+            await hubConnection.InvokeAsync(nameof(IChatHub.SendMessage), sender, messageInput.Trim());
+            messageInput = string.Empty;
+        }
+        catch (HubException ex)
+        {
+            errorMessage = ex.Message;
+        }
     }
 
     public bool IsConnected => hubConnection?.State == HubConnectionState.Connected;
@@ -71,6 +142,7 @@
     {
         if (hubConnection is not null)
         {
+            hubConnection.Reconnected -= OnReconnectedAsync;
             await hubConnection.DisposeAsync();
         }
     }

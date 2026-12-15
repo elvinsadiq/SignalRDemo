@@ -8,4 +8,6 @@ public sealed class RealtimeOptions
     public int MaxUserLength { get; init; } = 32;
     public int MaxMessageLength { get; init; } = 500;
     public int MaxCounterDelta { get; init; } = 1_000;
+    public int MaxRoomNameLength { get; init; } = 32;
+    public int MaxRooms { get; init; } = 100;
 }

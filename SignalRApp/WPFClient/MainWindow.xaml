@@ -5,9 +5,10 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WPFClient"
         mc:Ignorable="d" FontSize="18"
-        Title="SignalR WPF Client" Height="480" Width="820">
+        Title="SignalR WPF Client" Height="540" Width="820">
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -19,13 +20,21 @@
         </Button>
 
         <StackPanel Orientation="Horizontal" Grid.Row="1" HorizontalAlignment="Center">
+            <TextBox x:Name="roomInput" MinWidth="180" Margin="16 8" Text="lobby" />
+            <Button x:Name="joinRoom" IsEnabled="False" Padding="20 10" Margin="8" Click="joinRoom_Click">
+                Join Room
+            </Button>
+            <TextBlock x:Name="presenceStatus" VerticalAlignment="Center" Margin="12 0" Text="Room: --" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Grid.Row="2" HorizontalAlignment="Center">
             <TextBox x:Name="messageInput" MinWidth="300" Margin="16" />
             <Button x:Name="sendMessage" IsEnabled="False" Padding="20 10" Margin="16" Click="sendMessage_Click">
                 Send Message
             </Button>
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" Grid.Row="2" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Grid.Row="3" HorizontalAlignment="Center">
             <Button x:Name="openCounter" Padding="20 10" Margin="16" Click="openCounter_Click">
                 Open Counter Connection
             </Button>
@@ -35,6 +44,6 @@
             <TextBlock x:Name="counterStatus" VerticalAlignment="Center" Margin="12 0" Text="Counter: --" />
         </StackPanel>
 
-        <ListBox x:Name="messages" Grid.Row="3" Margin="20" Padding="12" BorderThickness="1" />
+        <ListBox x:Name="messages" Grid.Row="4" Margin="20" Padding="12" BorderThickness="1" />
     </Grid>
 </Window>

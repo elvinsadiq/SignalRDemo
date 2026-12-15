@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     {
         _session.HistoryReceived += OnHistoryReceived;
         _session.MessageReceived += OnMessageReceived;
+        _session.PresenceUpdated += OnPresenceUpdated;
         _session.CounterUpdated += OnCounterUpdated;
         _session.ConnectionStatusChanged += OnConnectionStatusChanged;
     }
@@ -55,6 +56,7 @@ public partial class MainWindow : Window
     {
         _session.HistoryReceived -= OnHistoryReceived;
         _session.MessageReceived -= OnMessageReceived;
+        _session.PresenceUpdated -= OnPresenceUpdated;
         _session.CounterUpdated -= OnCounterUpdated;
         _session.ConnectionStatusChanged -= OnConnectionStatusChanged;
     }
@@ -71,6 +73,10 @@ public partial class MainWindow : Window
 
     private void OnMessageReceived(ChatMessage message) =>
         RunOnUiThread(() => messages.Items.Add(FormatMessage(message)));
+
+    private void OnPresenceUpdated(RoomPresence presence) =>
+        RunOnUiThread(() =>
+            presenceStatus.Text = $"Room: {presence.Room} ({presence.ConnectedCount} online)");
 
     private void OnCounterUpdated(CounterSnapshot snapshot) =>
         RunOnUiThread(() =>
@@ -102,6 +108,7 @@ public partial class MainWindow : Window
     private void SyncButtonStates()
     {
         openConnection.IsEnabled = !_session.IsChatConnected;
+        joinRoom.IsEnabled = _session.IsChatConnected;
         sendMessage.IsEnabled = _session.IsChatConnected;
         openCounter.IsEnabled = !_session.IsCounterConnected;
         incrementCounter.IsEnabled = _session.IsCounterConnected;
@@ -128,6 +135,26 @@ public partial class MainWindow : Window
         finally
         {
             SyncButtonStates();
+        }
+    }
+
+    private async void joinRoom_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(roomInput.Text))
+        {
+            return;
+        }
+
+        try
+        {
+            await _session.JoinRoomAsync(roomInput.Text, _shutdownCts.Token);
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            messages.Items.Add(ex.Message);
         }
     }
 

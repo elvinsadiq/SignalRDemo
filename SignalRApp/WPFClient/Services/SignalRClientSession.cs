@@ -9,6 +9,7 @@ public sealed class SignalRClientSession : ISignalRClientSession
     private readonly ClientOptions _options;
     private readonly HubConnection _chatConnection;
     private readonly HubConnection _counterConnection;
+    private string _currentRoom = RoomNames.Lobby;
     private int _disposed;
 
     public SignalRClientSession(ClientOptions options)
@@ -33,6 +34,13 @@ public sealed class SignalRClientSession : ISignalRClientSession
         _chatConnection.On<ChatMessage>(
             nameof(IChatClient.ReceiveMessage),
             message => MessageReceived?.Invoke(message));
+        _chatConnection.On<RoomPresence>(
+            nameof(IChatClient.PresenceUpdated),
+            presence =>
+            {
+                Volatile.Write(ref _currentRoom, presence.Room);
+                PresenceUpdated?.Invoke(presence);
+            });
         _counterConnection.On<CounterSnapshot>(
             nameof(ICounterClient.CounterUpdated),
             snapshot => CounterUpdated?.Invoke(snapshot));
@@ -45,9 +53,11 @@ public sealed class SignalRClientSession : ISignalRClientSession
 
     public bool IsChatConnected => _chatConnection.State == HubConnectionState.Connected;
     public bool IsCounterConnected => _counterConnection.State == HubConnectionState.Connected;
+    public string CurrentRoom => Volatile.Read(ref _currentRoom);
 
     public event Action<IReadOnlyList<ChatMessage>>? HistoryReceived;
     public event Action<ChatMessage>? MessageReceived;
+    public event Action<RoomPresence>? PresenceUpdated;
     public event Action<CounterSnapshot>? CounterUpdated;
     public event Action<string>? ConnectionStatusChanged;
 
@@ -55,6 +65,21 @@ public sealed class SignalRClientSession : ISignalRClientSession
         _chatConnection.State == HubConnectionState.Disconnected
             ? _chatConnection.StartAsync(cancellationToken)
             : Task.CompletedTask;
+
+    public async Task JoinRoomAsync(string room, CancellationToken cancellationToken = default)
+    {
+        string trimmed = room?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        await _chatConnection.InvokeAsync(
+            nameof(IChatHub.JoinRoom),
+            trimmed,
+            cancellationToken).ConfigureAwait(false);
+        Volatile.Write(ref _currentRoom, trimmed.ToLowerInvariant());
+    }
 
     public Task SendMessageAsync(string text, CancellationToken cancellationToken = default)
     {
@@ -112,10 +137,24 @@ public sealed class SignalRClientSession : ISignalRClientSession
         return Task.CompletedTask;
     }
 
-    private Task OnReconnected(string? connectionId)
+    private async Task OnReconnected(string? connectionId)
     {
         ConnectionStatusChanged?.Invoke("Reconnected to the server.");
-        return Task.CompletedTask;
+
+        string targetRoom = CurrentRoom;
+        if (string.Equals(targetRoom, RoomNames.Lobby, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            await _chatConnection.InvokeAsync(nameof(IChatHub.JoinRoom), targetRoom).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            ConnectionStatusChanged?.Invoke($"Failed to rejoin room '{targetRoom}': {ex.Message}");
+        }
     }
 
     private Task OnChatClosed(Exception? ex)

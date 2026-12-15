@@ -5,5 +5,5 @@ namespace BlazorServer.Services;
 public interface IMessageHistoryStore
 {
     void Append(ChatMessage message);
-    IReadOnlyList<ChatMessage> GetRecent();
+    IReadOnlyList<ChatMessage> GetRecent(string room = RoomNames.Lobby);
 }
