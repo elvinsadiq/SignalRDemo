@@ -1,0 +1,13 @@
+.git
+.github
+**/bin/
+**/obj/
+**/.vs/
+SignalRApp/WPFClient/
+SignalRApp/SignalRApp.IntegrationTests/
+TestResults/
+*.md
+LICENSE
+Makefile
+.env
+.env.*
